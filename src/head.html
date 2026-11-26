@@ -40,6 +40,10 @@ h1,h2,h3{margin:0;font-weight:800;letter-spacing:-.01em;line-height:1.3}
 #chap{position:absolute;left:max(24px,env(safe-area-inset-left));top:calc(var(--safeT) + 112px);width:330px;padding:22px 26px;transition:opacity .4s, transform .4s}
 #chap h2{font-size:calc(24px*var(--fz))}
 #chap p.d{margin:10px 0 0;color:var(--muted);font-size:calc(15px*var(--fz))}
+#tools.compact .tool .t{display:none} #tools.compact .tool{padding:0 12px}
+#tools.wrap{flex-wrap:wrap;justify-content:flex-end}
+#brand.nosub small{display:none} #brand.iconly b{display:none} #brand.iconly{padding:8px}
+#chap{max-height:calc(100vh - 220px);overflow:auto}
 #chap.min{opacity:.0;transform:translateX(-12px);pointer-events:none;visibility:hidden}
 #tools{position:absolute;right:max(20px,env(safe-area-inset-right));top:calc(var(--safeT) + 20px);display:flex;gap:10px}
 .tool{border:1px solid rgba(225,219,203,.7);background:var(--card);border-radius:16px;min-height:52px;min-width:52px;padding:0 18px;display:flex;gap:10px;align-items:center;justify-content:center;box-shadow:var(--shadow);font-weight:500;font-size:calc(16px*var(--fz))}

@@ -65,10 +65,52 @@ $('helpBtn').onclick = ()=>{
 /* ================= 글씨 크기 ================= */
 const FZ = [[0.9,'작게'],[1,'보통'],[1.15,'크게'],[1.3,'아주 크게']];
 let fzI = 1; try { const v = +localStorage.getItem('im_fz'); if (v >= 0 && v < FZ.length) fzI = v; } catch(e){}
-function setFz(i, quiet){ fzI = i; document.documentElement.style.setProperty('--fz', FZ[i][0]); $('fzT').textContent = '글씨 ' + FZ[i][1]; try { localStorage.setItem('im_fz', i); } catch(e){} setSafe(); if (!quiet) toast(`글씨 크기: ${FZ[i][1]}`);
+function setFz(i, quiet){ if (window.__HUDL) setTimeout(()=>window.__HUDL.req(), 0); fzI = i; document.documentElement.style.setProperty('--fz', FZ[i][0]); $('fzT').textContent = '글씨 ' + FZ[i][1]; try { localStorage.setItem('im_fz', i); } catch(e){} setSafe(); if (!quiet) toast(`글씨 크기: ${FZ[i][1]}`);
   document.querySelectorAll('[data-fz]').forEach(b=>b.setAttribute('aria-pressed', String(+b.dataset.fz===i))); }
 setFz(fzI, true);
 $('fzBtn').onclick = ()=>setFz((fzI+1) % FZ.length);
+/* ================= 화면 배치: 글씨 크기·화면 너비와 관계없이 HUD 요소가 겹치지 않도록 실제 크기로 다시 배치 ================= */
+const HUDL = (()=>{
+  const el = id=>document.getElementById(id), vis = e=>e && !e.hidden && getComputedStyle(e).display!=='none' && getComputedStyle(e).visibility!=='hidden';
+  const R = e=>e.getBoundingClientRect(), G = 10;
+  let busy = false, q = false;
+  function run(){
+    if (busy) return; busy = true;
+    const brand = el('brand'), tools = el('tools'), chap = el('chap'), info = el('infoCard'), key = el('keyChip'), keys = el('keys'), pill = el('pill');
+    const narrow = innerWidth <= 760, vh = innerHeight;
+    /* 1) 위쪽 줄: 보건소 카드와 도구 버튼이 겹치면 단계적으로 줄이기 */
+    brand.classList.remove('nosub','iconly'); tools.classList.remove('compact','wrap'); tools.style.maxWidth = '';
+    const over = ()=> R(tools).left < R(brand).right + G;
+    if (over()) tools.classList.add('compact');
+    if (over()) brand.classList.add('nosub');
+    if (over()) brand.classList.add('iconly');
+    if (over()){ tools.classList.add('wrap'); tools.style.maxWidth = Math.max(120, innerWidth - R(brand).right - G - 14) + 'px'; }
+    const topRow = Math.max(R(brand).bottom, narrow ? R(tools).bottom : R(brand).bottom);
+    /* 2) 챕터 카드: 위쪽 줄 바로 아래 */
+    chap.style.top = (topRow + G) + 'px';
+    if (!narrow){ const lim = R(tools).left - G - R(chap).left; chap.style.maxWidth = (R(tools).bottom > topRow ? Math.max(240, lim) : 9999) + 'px'; } else chap.style.maxWidth = '';
+    /* 3) 아래쪽 줄: 조작 안내와 위치 표시가 겹치면 위치 표시를 위로 */
+    pill.style.bottom = '';
+    if (vis(keys) && vis(pill)){ const a = R(keys), b = R(pill); if (b.left < a.right + G && b.right > a.left - G) pill.style.bottom = (vh - a.top + G) + 'px'; }
+    const bottomTop = Math.min(vis(keys) ? R(keys).top : vh, vis(pill) ? R(pill).top : vh);
+    /* 4) 열쇠 칸 */
+    key.style.top = ''; key.style.bottom = '';
+    if (!narrow){ key.style.top = (R(tools).bottom + G) + 'px'; }
+    else if (vis(pill)) { key.style.top = 'auto'; key.style.bottom = (vh - R(pill).top + G) + 'px'; }
+    /* 5) 내 정보 카드: 챕터 카드(보일 때) 아래, 아래쪽 줄 위까지 */
+    if (vis(info)){
+      const chapOn = vis(chap) && !chap.classList.contains('min');
+      const t = (chapOn ? R(chap).bottom : topRow) + G;
+      info.style.top = t + 'px'; info.style.maxHeight = Math.max(120, bottomTop - G - t) + 'px';
+    }
+    busy = false;
+  }
+  function req(){ if (q) return; q = true; requestAnimationFrame(()=>{ q = false; run(); }); }
+  const ro = new ResizeObserver(req); ['brand','tools','chap','infoCard','keyChip','keys','pill'].forEach(id=>{ const e = el(id); if (e) ro.observe(e); });
+  const mo = new MutationObserver(req); ['chap','infoCard','keyChip','hud','infoBtn'].forEach(id=>{ const e = el(id); if (e) mo.observe(e, {attributes:true, attributeFilter:['class','hidden','style']}); });
+  addEventListener('resize', req); if (document.fonts) document.fonts.ready.then(req);
+  const api = {run, req}; window.__HUDL = api; return api;
+})();
 
 /* ================= 음악 (오르골 느낌, WebAudio) ================= */
 let actx = null, musicOn = false, musicT = null, master = null, bar = 0;

@@ -44,6 +44,10 @@ h1,h2,h3{margin:0;font-weight:800;letter-spacing:-.01em;line-height:1.3}
 #chap{position:absolute;left:max(24px,env(safe-area-inset-left));top:calc(var(--safeT) + 112px);width:330px;padding:22px 26px;transition:opacity .4s, transform .4s}
 #chap h2{font-size:calc(24px*var(--fz))}
 #chap p.d{margin:10px 0 0;color:var(--muted);font-size:calc(15px*var(--fz))}
+#tools.compact .tool .t{display:none} #tools.compact .tool{padding:0 12px}
+#tools.wrap{flex-wrap:wrap;justify-content:flex-end}
+#brand.nosub small{display:none} #brand.iconly b{display:none} #brand.iconly{padding:8px}
+#chap{max-height:calc(100vh - 220px);overflow:auto}
 #chap.min{opacity:.0;transform:translateX(-12px);pointer-events:none;visibility:hidden}
 #tools{position:absolute;right:max(20px,env(safe-area-inset-right));top:calc(var(--safeT) + 20px);display:flex;gap:10px}
 .tool{border:1px solid rgba(225,219,203,.7);background:var(--card);border-radius:16px;min-height:52px;min-width:52px;padding:0 18px;display:flex;gap:10px;align-items:center;justify-content:center;box-shadow:var(--shadow);font-weight:500;font-size:calc(16px*var(--fz))}
@@ -977,6 +981,18 @@ function bodyFrom(v){
   return {w, belly: Number.isFinite(belly) ? belly : 0, h};
 }
 
+/* 모자를 쓰면 머리 모양은 그대로 두고, 모자 테두리보다 위에 있는 머리카락만 모자 안쪽으로 눌러 넣기 */
+function tuckHair(list, hat, R){
+  const v = new THREE.Vector3(), sm = (x,a,b)=>{ const t = Math.min(1, Math.max(0, (x-a)/(b-a))); return t*t*(3-2*t); };
+  for (const m of list){ if (!m.isMesh) continue; m.updateMatrix(); const g = m.geometry.clone(); g.applyMatrix4(m.matrix); const pos = g.attributes.position;
+    for (let i=0;i<pos.count;i++){ v.fromBufferAttribute(pos, i);
+      if (hat==='bucket'){ const w = sm(v.y, 0.12, 0.19); if (w>0){ const t = Math.min(1, Math.max(0, (v.y-0.17)/0.26)), rr = (0.38 - 0.08*t)*0.94, h = Math.hypot(v.x, v.z); if (h > rr){ const k = (rr + (h-rr)*(1-w))/h; v.x *= k; v.z *= k; } if (v.y > 0.41) v.y = 0.41; } }
+      else { const c = hat==='cap' ? [0,0.04,-0.01] : [0,0.03,0], Rl = (hat==='cap' ? R*1.1 : R*1.12)*0.95, yE = hat==='cap' ? 0.17 : 0.10;
+        const dx = v.x-c[0], dy = v.y-c[1], dz = v.z-c[2], d = Math.hypot(dx,dy,dz), w = sm(v.y, yE-0.06, yE+0.02);
+        if (w>0 && d>Rl){ const k = (Rl + (d-Rl)*(1-w))/d; v.set(c[0]+dx*k, c[1]+dy*k, c[2]+dz*k); } }
+      pos.setXYZ(i, v.x, v.y, v.z); }
+    pos.needsUpdate = true; g.computeBoundingSphere(); m.geometry = g; m.position.set(0,0,0); m.rotation.set(0,0,0); m.scale.set(1,1,1); }
+}
 function makePerson(o){
   o = Object.assign({sex:1, skin:SKINS[1], hair:'#2a2421', style:'short', face:'round', eyes:'dot', brows:'soft', mouth:'smile', blush:true,
     glass:'none', beard:'none', hat:'none', top:'tee', topC:'#3f7f6a', bottom:'pants', botC:'#3b4455', acc:'none', spots:'none', wrinkle:false,
@@ -1014,7 +1030,7 @@ function makePerson(o){
     else if (o.bottom==='shorts'){ add(cyl(legR*1.08, legR*1.05, 0.12, 12), bot, 0, -0.06, 0, g); add(cyl(legR*0.85, legR*0.8, 0.2, 12), skin, 0, -0.2, 0, g); }
     else add(cyl(legR*0.85, legR*0.8, 0.3, 12), M(shade(o.skin,-0.02),0.7), 0, -0.15, 0, g);
     const sh = add(rbox(0.15, 0.08, 0.24, 0.035), M(o.shoe||'#4a4440', 0.7), 0, -0.31, 0.035, g); return g; });
-  if (o.bottom==='skirt'){ const sk = add(new THREE.LatheGeometry([[0,0.5],[rh*1.02,0.5],[rh*1.32,0.24],[0,0.24]].map(p=>new THREE.Vector2(p[0],p[1])), 28), bot, 0,0,0); sk.scale.z = 0.85; }
+  if (o.bottom==='skirt'){ const sk = add(new THREE.LatheGeometry([[0,0.24],[rh*1.32,0.24],[rh*1.02,0.5],[0,0.5]].map(p=>new THREE.Vector2(p[0],p[1])), 28), bot, 0,0,0); sk.scale.z = 0.85; }
 
   /* 팔 */
   const armR = 0.058*(0.85+0.15*w);
@@ -1058,8 +1074,7 @@ function makePerson(o){
   const part = (r, ps, pl, ts, tl, x=0, y=0.02, z=-0.01) => add(new THREE.SphereGeometry(r, 30, 20, ps, pl, ts, tl), hm, x, y, z, head);
   const cap = (th, r=Rh) => part(r, 0, Math.PI*2, 0, th);
   const back = (th, r=Rh) => part(r, Math.PI, Math.PI, 0, th);
-  const st = o.hat==='none' ? o.style : 'hidden'; /* 모자를 쓰면 머리카락은 그리지 않음 */
-  if (st==='hidden' && !['bald','none'].includes(o.style)) back(1.85, R*1.02); /* 모자 아래로 밀어 넣은 짧은 뒷머리: 모자 밖으로 나오지 않음 */
+  const st = o.style; const hair0 = head.children.length;
   if (st==='short'){ cap(1.12); back(1.95); add(sph(0.16,14,10), hm, 0.1, 0.3, 0.24, head).scale.set(1.5,0.55,0.8); }
   if (st==='buzz'){ cap(1.2, R*1.02); back(1.85, R*1.02); }
   if (st==='part'){ cap(1.15); back(2.0); add(sph(0.2,14,10), hm, -0.15, 0.27, 0.22, head).scale.set(1.35,0.5,0.85); }
@@ -1071,6 +1086,7 @@ function makePerson(o){
   if (st==='pony'){ cap(1.3); back(1.95); const t = add(sph(0.12,14,10), hm, 0, -0.08, -0.42, head); t.scale.set(0.8,1.9,0.8); add(new THREE.TorusGeometry(0.05,0.02,6,12), M(o.topC), 0, 0.12, -0.4, head).rotation.x = 1.2; }
   if (st==='long'){ cap(1.34); back(2.5); add(rbox(0.66,0.55,0.18,0.08), hm, 0, -0.42, -0.24, head); [-1,1].forEach(sd=>add(rbox(0.12,0.5,0.2,0.05), hm, sd*0.33, -0.28, 0.0, head)); }
   if (st==='thin'){ part(Rh, Math.PI*0.7, Math.PI*1.6, 1.05, 0.95); add(box(0.2,0.012,0.04), hm, 0.02, R*0.98, 0.05, head); }
+  if (o.hat!=='none') tuckHair(head.children.slice(hair0), o.hat, R);
   /* 모자 */
   if (o.hat==='cap'){ const hc = M(o.hatC,0.85); add(new THREE.SphereGeometry(R*1.1, 28, 16, 0, Math.PI*2, 0, 1.25), hc, 0, 0.04, -0.01, head); const b = add(cyl(0.26,0.26,0.025,24, ), hc, 0, 0.17, 0.32, head); b.scale.set(1,1,0.75); }
   if (o.hat==='beanie'){ const hc = M(o.hatC,0.95); add(new THREE.SphereGeometry(R*1.12, 28, 16, 0, Math.PI*2, 0, 1.4), hc, 0, 0.03, 0, head); const rim = add(new THREE.TorusGeometry(R*1.05, 0.05, 8, 28), M(shade(o.hatC,-0.06)), 0, 0.09, 0, head); rim.rotation.x = Math.PI/2; add(sph(0.08,12,10), M(shade(o.hatC,0.1)), 0, 0.44, 0, head); }
@@ -2203,10 +2219,52 @@ $('helpBtn').onclick = ()=>{
 /* ================= 글씨 크기 ================= */
 const FZ = [[0.9,'작게'],[1,'보통'],[1.15,'크게'],[1.3,'아주 크게']];
 let fzI = 1; try { const v = +localStorage.getItem('im_fz'); if (v >= 0 && v < FZ.length) fzI = v; } catch(e){}
-function setFz(i, quiet){ fzI = i; document.documentElement.style.setProperty('--fz', FZ[i][0]); $('fzT').textContent = '글씨 ' + FZ[i][1]; try { localStorage.setItem('im_fz', i); } catch(e){} setSafe(); if (!quiet) toast(`글씨 크기: ${FZ[i][1]}`);
+function setFz(i, quiet){ if (window.__HUDL) setTimeout(()=>window.__HUDL.req(), 0); fzI = i; document.documentElement.style.setProperty('--fz', FZ[i][0]); $('fzT').textContent = '글씨 ' + FZ[i][1]; try { localStorage.setItem('im_fz', i); } catch(e){} setSafe(); if (!quiet) toast(`글씨 크기: ${FZ[i][1]}`);
   document.querySelectorAll('[data-fz]').forEach(b=>b.setAttribute('aria-pressed', String(+b.dataset.fz===i))); }
 setFz(fzI, true);
 $('fzBtn').onclick = ()=>setFz((fzI+1) % FZ.length);
+/* ================= 화면 배치: 글씨 크기·화면 너비와 관계없이 HUD 요소가 겹치지 않도록 실제 크기로 다시 배치 ================= */
+const HUDL = (()=>{
+  const el = id=>document.getElementById(id), vis = e=>e && !e.hidden && getComputedStyle(e).display!=='none' && getComputedStyle(e).visibility!=='hidden';
+  const R = e=>e.getBoundingClientRect(), G = 10;
+  let busy = false, q = false;
+  function run(){
+    if (busy) return; busy = true;
+    const brand = el('brand'), tools = el('tools'), chap = el('chap'), info = el('infoCard'), key = el('keyChip'), keys = el('keys'), pill = el('pill');
+    const narrow = innerWidth <= 760, vh = innerHeight;
+    /* 1) 위쪽 줄: 보건소 카드와 도구 버튼이 겹치면 단계적으로 줄이기 */
+    brand.classList.remove('nosub','iconly'); tools.classList.remove('compact','wrap'); tools.style.maxWidth = '';
+    const over = ()=> R(tools).left < R(brand).right + G;
+    if (over()) tools.classList.add('compact');
+    if (over()) brand.classList.add('nosub');
+    if (over()) brand.classList.add('iconly');
+    if (over()){ tools.classList.add('wrap'); tools.style.maxWidth = Math.max(120, innerWidth - R(brand).right - G - 14) + 'px'; }
+    const topRow = Math.max(R(brand).bottom, narrow ? R(tools).bottom : R(brand).bottom);
+    /* 2) 챕터 카드: 위쪽 줄 바로 아래 */
+    chap.style.top = (topRow + G) + 'px';
+    if (!narrow){ const lim = R(tools).left - G - R(chap).left; chap.style.maxWidth = (R(tools).bottom > topRow ? Math.max(240, lim) : 9999) + 'px'; } else chap.style.maxWidth = '';
+    /* 3) 아래쪽 줄: 조작 안내와 위치 표시가 겹치면 위치 표시를 위로 */
+    pill.style.bottom = '';
+    if (vis(keys) && vis(pill)){ const a = R(keys), b = R(pill); if (b.left < a.right + G && b.right > a.left - G) pill.style.bottom = (vh - a.top + G) + 'px'; }
+    const bottomTop = Math.min(vis(keys) ? R(keys).top : vh, vis(pill) ? R(pill).top : vh);
+    /* 4) 열쇠 칸 */
+    key.style.top = ''; key.style.bottom = '';
+    if (!narrow){ key.style.top = (R(tools).bottom + G) + 'px'; }
+    else if (vis(pill)) { key.style.top = 'auto'; key.style.bottom = (vh - R(pill).top + G) + 'px'; }
+    /* 5) 내 정보 카드: 챕터 카드(보일 때) 아래, 아래쪽 줄 위까지 */
+    if (vis(info)){
+      const chapOn = vis(chap) && !chap.classList.contains('min');
+      const t = (chapOn ? R(chap).bottom : topRow) + G;
+      info.style.top = t + 'px'; info.style.maxHeight = Math.max(120, bottomTop - G - t) + 'px';
+    }
+    busy = false;
+  }
+  function req(){ if (q) return; q = true; requestAnimationFrame(()=>{ q = false; run(); }); }
+  const ro = new ResizeObserver(req); ['brand','tools','chap','infoCard','keyChip','keys','pill'].forEach(id=>{ const e = el(id); if (e) ro.observe(e); });
+  const mo = new MutationObserver(req); ['chap','infoCard','keyChip','hud','infoBtn'].forEach(id=>{ const e = el(id); if (e) mo.observe(e, {attributes:true, attributeFilter:['class','hidden','style']}); });
+  addEventListener('resize', req); if (document.fonts) document.fonts.ready.then(req);
+  const api = {run, req}; window.__HUDL = api; return api;
+})();
 
 /* ================= 음악 (오르골 느낌, WebAudio) ================= */
 let actx = null, musicOn = false, musicT = null, master = null, bar = 0;
